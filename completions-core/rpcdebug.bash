@@ -2,7 +2,7 @@
 
 _comp_cmd_rpcdebug__flags()
 {
-    local i module
+    local i module=""
 
     for ((i = 1; i < ${#words[@]}; i++)); do
         if [[ ${words[i]} == -m ]]; then
