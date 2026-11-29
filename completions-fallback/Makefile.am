@@ -260,6 +260,7 @@ CLEANFILES = \
 	nfpm.bash \
 	ngrok.bash \
 	nomad.bash \
+	nono.bash \
 	notation.bash \
 	nova.bash \
 	npm.bash \
@@ -495,6 +496,7 @@ symlinks: $(DATA)
 		multi-gitter \
 		nerdctl \
 		nfpm \
+		nono \
 		notation \
 		nova \
 		oc \
