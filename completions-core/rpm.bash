@@ -298,7 +298,7 @@ _comp_cmd_rpmbuild()
     fi
 
     # Figure out file extensions to complete
-    local word ext
+    local word ext=""
     for word in "${words[@]}"; do
         case $word in
             -b? | --clean | --nobuild)
