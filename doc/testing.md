@@ -48,6 +48,16 @@ sudo yum install python3-pytest python3-pexpect
 This should also install the necessary dependencies. At time of writing, only
 Fedora 29 comes with recent enough pytest.
 
+### openSUSE
+
+On openSUSE you can use `zypper`:
+
+```shell
+sudo zypper install python3-pytest python3-pexpect
+```
+
+This should also install the necessary dependencies.
+
 ## Structure
 
 Tests are in the `t/` subdirectory, with `t/test_*.py` being completion
