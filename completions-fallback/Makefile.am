@@ -195,6 +195,7 @@ CLEANFILES = \
 	helm.bash \
 	helmfile.bash \
 	herdr.bash \
+	hermes.bash \
 	hostctl.bash \
 	httpx.bash \
 	hugo.bash \
@@ -441,6 +442,7 @@ symlinks: $(DATA)
 		helm \
 		helmfile \
 		herdr \
+		hermes \
 		hostctl \
 		hugo \
 		imgpkg \
