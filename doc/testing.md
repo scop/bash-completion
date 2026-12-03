@@ -33,9 +33,7 @@ On Debian/Ubuntu you can use `apt-get`:
 sudo apt-get install python3-pytest python3-pexpect
 ```
 
-This should also install the necessary dependencies. Only Debian testing
-(buster) and Ubuntu 18.10 (cosmic) and later have an appropriate version
-of pytest in the repositories.
+This should also install the necessary dependencies.
 
 ### Fedora/RHEL/CentOS
 
@@ -45,8 +43,7 @@ On Fedora and RHEL/CentOS (with EPEL) you can try `yum` or `dnf`:
 sudo yum install python3-pytest python3-pexpect
 ```
 
-This should also install the necessary dependencies. At time of writing, only
-Fedora 29 comes with recent enough pytest.
+This should also install the necessary dependencies.
 
 ### openSUSE
 
