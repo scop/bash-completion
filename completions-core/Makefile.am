@@ -80,12 +80,14 @@ cross_platform = 2to3.bash \
 		desktop-file-validate.bash \
 		dhclient.bash \
 		dict.bash \
+		dig.bash \
 		dmypy.bash \
 		dnssec-keygen.bash \
 		dnsspoof.bash \
 		doas.bash \
 		dot.bash \
 		dpkg-reconfigure.bash \
+		drill.bash \
 		dsniff.bash \
 		dumpdb.bash \
 		dumpe2fs.bash \
@@ -112,11 +114,13 @@ cross_platform = 2to3.bash \
 		fio.bash \
 		firefox.bash \
 		flake8.bash \
+		fping.bash \
 		fprintd-delete.bash \
 		fprintd-enroll.bash \
 		free.bash \
 		freeciv.bash \
 		freeciv-server.bash \
+		ftp.bash \
 		function.bash \
 		fusermount.bash \
 		gcc.bash \
@@ -338,6 +342,7 @@ cross_platform = 2to3.bash \
 		reportbug.bash \
 		resolvconf.bash \
 		ri.bash \
+		rlogin.bash \
 		rmlist.bash \
 		route.bash \
 		rpcdebug.bash \
@@ -345,6 +350,7 @@ cross_platform = 2to3.bash \
 		rpm2tgz.bash \
 		rpmcheck.bash \
 		rrdtool.bash \
+		rsh.bash \
 		rsync.bash \
 		sbcl.bash \
 		sbopkg.bash \
@@ -354,6 +360,7 @@ cross_platform = 2to3.bash \
 		sh.bash \
 		sha256sum.bash \
 		shellcheck.bash \
+		showmount.bash \
 		sitecopy.bash \
 		slabtop.bash \
 		slapt-get.bash \
@@ -366,6 +373,7 @@ cross_platform = 2to3.bash \
 		ssh.bash \
 		ssh-add.bash \
 		ssh-copy-id.bash \
+		ssh-installkeys.bash \
 		ssh-keygen.bash \
 		ssh-keyscan.bash \
 		sshfs.bash \
@@ -384,10 +392,12 @@ cross_platform = 2to3.bash \
 		tcpdump.bash \
 		tcpkill.bash \
 		tcpnice.bash \
+		telnet.bash \
 		timeout.bash \
 		tipc.bash \
 		tmux.bash \
 		tracepath.bash \
+		traceroute.bash \
 		tree.bash \
 		truncate.bash \
 		tshark.bash \
@@ -545,6 +555,7 @@ CLEANFILES = \
 	f95.bash \
 	filebucket.bash \
 	firefox-esr.bash \
+	fping6.bash \
 	fprintd-list.bash \
 	fprintd-verify.bash \
 	freeciv-gtk2.bash \
@@ -783,6 +794,7 @@ CLEANFILES = \
 	sudoedit.bash \
 	tightvncviewer.bash \
 	tracepath6.bash \
+	traceroute6.bash \
 	typeset.bash \
 	vgcfgbackup.bash \
 	vgcfgrestore.bash \
@@ -869,6 +881,8 @@ symlinks: $(DATA)
 		mailsnarf msgsnarf
 	$(ss) firefox \
 		firefox-esr iceweasel mozilla-firefox
+	$(ss) fping \
+		fping6
 	$(ss) fprintd-delete \
 		fprintd-list
 	$(ss) fprintd-enroll \
@@ -1017,6 +1031,8 @@ endif
 		bsdtar gtar star
 	$(ss) tracepath \
 		tracepath6
+	$(ss) traceroute \
+		traceroute6
 	$(ss) vipw \
 		vigr
 	$(ss) vncviewer \
