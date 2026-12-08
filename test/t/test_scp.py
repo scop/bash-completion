@@ -258,6 +258,12 @@ class TestScp:
         else:
             assert completion.output == r"thetical\\ "
 
+    def test_remote_path_ending_with_type_char(self, bash):
+        assert_bash_exec(bash, "ssh() { echo 'trailing@'; }")
+        completion = assert_complete(bash, "scp remote_host:trail")
+        assert_bash_exec(bash, "unset -f ssh")
+        assert completion == "ing@"
+
     @pytest.fixture
     def tmpdir_mkfifo(self, bash, tmp_path_factory):
         # We prepare two files: 1) a named pipe and 2) a regular file ending
@@ -289,12 +295,11 @@ class TestScp:
         )
         assert completion == "pipe"
 
-    # FIXME: This test currently fails.
-    # def test_local_path_mark_2(self, bash, tmpdir_mkfifo):
-    #     completion = assert_complete(
-    #         bash, "scp local_path_2-", cwd=tmpdir_mkfifo
-    #     )
-    #     assert completion == "pipe\\|"
+    def test_local_path_mark_2(self, bash, tmpdir_mkfifo):
+        completion = assert_complete(
+            bash, "scp local_path_2-", cwd=tmpdir_mkfifo
+        )
+        assert completion == "pipe\\|"
 
     @pytest.mark.complete("scp spa", cwd="scp")
     def test_local_path_with_spaces_1(self, completion):
