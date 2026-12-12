@@ -258,6 +258,11 @@ _comp_cmd_tar__preparse_cmdline()
     shift # progname
 
     _comp_cmd_tar__parse_old_opt
+    if [[ $basic_tar == bsdtar ]]; then
+        local -a options=()
+        _comp_cmd_tar__bsdtar_options
+        set -- "${options[@]}"
+    fi
 
     for i in "$@"; do
         case "$i" in
@@ -502,15 +507,143 @@ _comp_cmd_tar__cleanup_prev()
     fi
 }
 
-_comp_cmd_tar__is_bsdtar()
+_comp_cmd_tar__bsdtar_reassemble_quoted_values()
 {
-    [[ ${COMP_WORDS[0]} == ?(*/)bsdtar ]]
+    local word=
+    for word in "${COMP_WORDS[@]}"; do
+        [[ $word == +(=)[\'\"]*([=\'\"]) ]] && break
+    done
+    [[ $word == +(=)[\'\"]*([=\'\"]) ]] || return 0
+
+    local rest=$COMP_LINE offset=0 start index=-1
+    local word_pattern=$'([^[:space:]\'"\\\\;&|<>()]|\\\\.|\'[^\']*\'|"([^"\\\\]|\\\\.)*")+'
+    local -a reassembled=()
+    while [[ $rest =~ ^([[:blank:]]*)($word_pattern) ]]; do
+        start=$((offset + ${#BASH_REMATCH[1]}))
+        ((offset += ${#BASH_REMATCH[0]}))
+        if ((index < 0 && COMP_POINT <= offset)); then
+            index=${#reassembled[@]}
+            ((COMP_POINT >= start)) || reassembled+=("")
+        fi
+        reassembled+=("${BASH_REMATCH[2]}")
+        rest=${rest:${#BASH_REMATCH[0]}}
+    done
+    [[ $rest != *[![:blank:]]* && ${reassembled[0]-} == "${COMP_WORDS[0]}" ]] || return 0
+    if ((index < 0)); then
+        index=${#reassembled[@]}
+        reassembled+=("")
+    fi
+    COMP_WORDS=("${reassembled[@]}")
+    COMP_CWORD=$index
+}
+
+_comp_cmd_tar__bsdtar_longopt()
+{
+    local -a long_options=(
+        --absolute-paths --append --acls --auto-compress --b64encode
+        --block-size= --blocking-factor= --bunzip2 --bzip --bzip2 --cd=
+        --check-links --chroot --clamp-mtime --clear-nochange-fflags
+        --compress --confirmation --create --dereference --directory=
+        --disable-copyfile --exclude= --exclude-from= --exclude-vcs --extract
+        --fast-read --fflags --file= --files-from= --format= --gid= --gname=
+        --group= --grzip --gunzip --gzip --help --hfsCompression
+        --ignore-zeros --include= --insecure --interactive --keep-newer-files
+        --keep-old-files --list --lrzip --lz4 --lzip --lzma --lzop
+        --mac-metadata --modification-time --mtime= --newer= --newer-ctime=
+        --newer-ctime-than= --newer-mtime= --newer-mtime-than= --newer-than=
+        --no-acls --no-fflags --no-mac-metadata --no-read-sparse
+        --no-recursion --no-safe-writes --no-same-owner --no-same-permissions
+        --no-xattr --no-xattrs --nodump --nopreserveHFSCompression --norecurse
+        --null --numeric-owner --older= --older-ctime= --older-ctime-than=
+        --older-mtime= --older-mtime-than= --older-than= --one-file-system
+        --options= --owner= --passphrase= --posix --preserve-permissions
+        --read-full-blocks --read-sparse --safe-writes --same-owner
+        --same-permissions --strip-components= --to-stdout --totals --uid=
+        --uname= --uncompress --unlink --unlink-first --update
+        --use-compress-program= --uuencode --verbose --version --xattrs --xz
+        --zstd
+    )
+    local IFS=' ' name=${1%%=*} option count=0
+    [[ $name == --+([a-zA-Z0-9-]) ]] || return 1
+    case " ${long_options[*]} " in
+        *" $name "*) REPLY=$name ;;
+        *" $name= "*) REPLY=$name= ;;
+        *)
+            for option in "${long_options[@]}"; do
+                [[ $option == "$name"* ]] || continue
+                ((++count == 1)) || return 1
+                REPLY=$option
+            done
+            ((count == 1))
+            ;;
+    esac
+}
+
+_comp_cmd_tar__bsdtar_options()
+{
+    local noarg='[aBcHhJjkLlmnOoPpqrStUuvwxyZz]'
+    local -a REPLY
+    local i=1 word opt value short=
+    if [[ $old_opt_used ]]; then
+        short=${words[1]}
+        i=$((2 + ${#old_opt_parsed[@]}))
+    fi
+
+    prev=
+    for (( ; i < ${#words[@]}; i++)); do
+        word=${words[i]}
+        if [[ $word == -- ]]; then
+            break
+        elif [[ $word == -+($noarg) ]]; then
+            short+=${word#-}
+            continue
+        elif [[ $word =~ ^-($noarg*)([$short_arg_req])(.*)$ ]]; then
+            short+=${BASH_REMATCH[1]}
+            opt=${BASH_REMATCH[2]}
+            value=${BASH_REMATCH[3]}
+            if [[ ! $value ]]; then
+                ((++i == cword)) && prev=-$opt
+                value=${words[i]-}
+            fi
+            [[ $opt == W && $value ]] || continue
+            word=--$value
+        elif [[ $word != --* ]]; then
+            break
+        fi
+
+        if [[ ${word%%=*} == *[\'\"\\]* ]]; then
+            _comp_dequote "$word" || break
+            ((${#REPLY[@]} == 1)) || break
+            word=${REPLY[0]}
+        fi
+        _comp_cmd_tar__bsdtar_longopt "$word" || break
+        if [[ $REPLY == *= ]]; then
+            if [[ $word != *=* ]]; then
+                ((i++))
+            elif [[ ! $was_split ]] || ((i != cword)); then
+                continue
+            fi
+            if ((i == cword)); then
+                case $REPLY in
+                    --file=) prev=-f ;;
+                    --block-size= | --blocking-factor=) prev=-b ;;
+                esac
+            fi
+        elif [[ $word == *=* ]]; then
+            break
+        else
+            options+=("$REPLY")
+        fi
+    done
+    tar_mode_arg=-$short
+    [[ $prev == -f ]] && tar_mode_arg+=f
+    options+=("$tar_mode_arg")
 }
 
 _comp_cmd_tar__detect_ext()
 {
     local tars='@(@(tar|spkg)?(.@(Z|[bgx]z|bz2|lz?(ma|o)|zst))|t@([abglx]z|b?(z)2|zst)|cbt|gem|xbps)'
-    if _comp_cmd_tar__is_bsdtar; then
+    if [[ $basic_tar == bsdtar ]]; then
         # https://github.com/libarchive/libarchive/wiki/LibarchiveFormats
         tars=${tars/%\)/|pax|cpio|iso|zip|apk|ipa|hap|@(j|x)ar|mtree|a|7z|warc}
         if _comp_cmd_tar__extract_like_mode; then
@@ -524,7 +657,7 @@ _comp_cmd_tar__detect_ext()
     ext="$tars"
 
     if ! _comp_cmd_tar__extract_like_mode; then
-        if ! _comp_cmd_tar__is_bsdtar; then
+        if [[ $basic_tar != bsdtar ]]; then
             ext='@(tar|gem|spkg|cbt|xpbs)'
         fi
         case $tar_mode_arg:$tar_compression_mode in
@@ -749,9 +882,10 @@ _comp_cmd_tar__posix_prev_handle()
     return 1
 }
 
-_comp_cmd_tar__posix()
+_comp_cmd_tar__basic()
 {
-    local basic_tar=set
+    local basic_tar=$1
+    shift
 
     # Main mode, e.g. -x or -c (extract/creation)
     local tar_mode=none
@@ -763,7 +897,9 @@ _comp_cmd_tar__posix()
     local tar_compression_mode=none
 
     local cur prev words cword was_split comp_args
-    _comp_initialize -s -- "$@" || return
+    local exclude=
+    [[ $basic_tar == bsdtar ]] && exclude=:
+    _comp_initialize -s -n "$exclude" -- "$@" || return
 
     # Initialize option variables:
     # relatively compatible modes are {c,t,x}
@@ -782,6 +918,16 @@ _comp_cmd_tar__posix()
     short_opts="$short_arg_req$short_arg_none"
 
     local old_opt_progress old_opt_used old_opt_parsed
+    if [[ $basic_tar == bsdtar ]]; then
+        short_arg_req=bCfIsTWX
+        if [[ ! $was_split && $cur == *([[:blank:]]) &&
+            ${COMP_LINE:COMP_POINT:1} == [[:blank:]] ]]; then
+            cur=
+            if [[ ${words[cword]-} ]]; then
+                words=("${words[@]:0:cword}" "" "${words[@]:cword}")
+            fi
+        fi
+    fi
     _comp_cmd_tar__preparse_cmdline "${words[@]}"
 
     local ext
@@ -800,11 +946,28 @@ _comp_cmd_tar__posix()
     _comp_compgen_filedir
 }
 
+_comp_cmd_tar__posix()
+{
+    _comp_cmd_tar__basic posix "$@"
+}
+
+_comp_cmd_tar__bsdtar()
+{
+    if [[ $COMP_LINE == *=[\'\"]* ]]; then
+        local COMP_WORDS=("${COMP_WORDS[@]}") COMP_CWORD=$COMP_CWORD
+        _comp_cmd_tar__bsdtar_reassemble_quoted_values
+    fi
+    _comp_cmd_tar__basic bsdtar "$@"
+}
+
 _comp_cmd_tar()
 {
     local cmd=${COMP_WORDS[0]} func line
     line=$("$cmd" --version 2>/dev/null)
     case "$line" in
+        "bsdtar "*)
+            func=_comp_cmd_tar__bsdtar
+            ;;
         *GNU*)
             func=_comp_cmd_tar__gnu
             ;;
@@ -826,11 +989,11 @@ _comp_cmd_tar()
 if [[ ${BASH_COMPLETION_CMD_TAR_INTERNAL_PATHS-} ]]; then
     complete -F _comp_cmd_tar -o dirnames tar
     complete -F _comp_cmd_tar__gnu -o dirnames gtar
-    complete -F _comp_cmd_tar__posix -o dirnames bsdtar
+    complete -F _comp_cmd_tar__bsdtar -o dirnames bsdtar
     complete -F _comp_cmd_tar__posix -o dirnames star
 else
     complete -F _comp_cmd_tar tar
     complete -F _comp_cmd_tar__gnu gtar
-    complete -F _comp_cmd_tar__posix bsdtar
+    complete -F _comp_cmd_tar__bsdtar bsdtar
     complete -F _comp_cmd_tar__posix star
 fi
