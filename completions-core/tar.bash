@@ -258,6 +258,11 @@ _comp_cmd_tar__preparse_cmdline()
     shift # progname
 
     _comp_cmd_tar__parse_old_opt
+    if [[ $basic_tar == bsdtar ]]; then
+        local -a options=()
+        _comp_cmd_tar__bsdtar_options
+        set -- "${options[@]}"
+    fi
 
     for i in "$@"; do
         case "$i" in
@@ -532,12 +537,8 @@ _comp_cmd_tar__bsdtar_reassemble_quoted_values()
     COMP_CWORD=$index
 }
 
-_comp_cmd_tar__bsdtar_preparse()
+_comp_cmd_tar__bsdtar_longopt()
 {
-    local noarg='[aBcHhJjkLlmnOoPpqrStUuvwxyZz]'
-    local arg='[bCfIsTWX]'
-    [[ $prev == -+($noarg)[bf] ]] || return 1
-
     local -a long_options=(
         --absolute-paths --append --acls --auto-compress --b64encode
         --block-size= --blocking-factor= --bunzip2 --bzip --bzip2 --cd=
@@ -562,75 +563,87 @@ _comp_cmd_tar__bsdtar_preparse()
         --use-compress-program= --uuencode --verbose --version --xattrs --xz
         --zstd
     )
-    local long_name option matched_option match_count
+    local IFS=' ' name=${1%%=*} option count=0
+    [[ $name == --+([a-zA-Z0-9-]) ]] || return 1
+    case " ${long_options[*]} " in
+        *" $name "*) REPLY=$name ;;
+        *" $name= "*) REPLY=$name= ;;
+        *)
+            for option in "${long_options[@]}"; do
+                [[ $option == "$name"* ]] || continue
+                ((++count == 1)) || return 1
+                REPLY=$option
+            done
+            ((count == 1))
+            ;;
+    esac
+}
+
+_comp_cmd_tar__bsdtar_options()
+{
+    local noarg='[aBcHhJjkLlmnOoPpqrStUuvwxyZz]'
     local -a REPLY
-    local i word argument found_prev=
-    local -a option_words=("${words[0]}")
-    for ((i = 1; i < ${#words[@]}; i++)); do
+    local i=1 word opt value short=
+    if [[ $old_opt_used ]]; then
+        short=${words[1]}
+        i=$((2 + ${#old_opt_parsed[@]}))
+    fi
+
+    prev=
+    for (( ; i < ${#words[@]}; i++)); do
         word=${words[i]}
-        [[ $word != -- ]] || break
-        if [[ $word != --* ]]; then
-            if [[ $word == -*($noarg)$arg ]]; then
-                ((i == cword - 1)) && found_prev=set
-                ((i++))
-                argument=${words[i]-}
-            elif [[ $word =~ ^(-${noarg}*${arg})(.+)$ ]]; then
-                word=${BASH_REMATCH[1]}
-                argument=${BASH_REMATCH[2]}
-            elif [[ $word != -+($noarg) ]]; then
-                break
+        if [[ $word == -- ]]; then
+            break
+        elif [[ $word == -+($noarg) ]]; then
+            short+=${word#-}
+            continue
+        elif [[ $word =~ ^-($noarg*)([$short_arg_req])(.*)$ ]]; then
+            short+=${BASH_REMATCH[1]}
+            opt=${BASH_REMATCH[2]}
+            value=${BASH_REMATCH[3]}
+            if [[ ! $value ]]; then
+                ((++i == cword)) && prev=-$opt
+                value=${words[i]-}
             fi
-            if [[ $word != *W ]]; then
-                option_words+=("$word")
-                continue
-            fi
-            [[ $word == -W ]] || option_words+=("${word%W}")
-            [[ $argument ]] || break
-            word=--$argument
+            [[ $opt == W && $value ]] || continue
+            word=--$value
+        elif [[ $word != --* ]]; then
+            break
         fi
-        long_name=${word%%=*}
-        if [[ $long_name == *[\'\"\\]* ]]; then
+
+        if [[ ${word%%=*} == *[\'\"\\]* ]]; then
             _comp_dequote "$word" || break
             ((${#REPLY[@]} == 1)) || break
             word=${REPLY[0]}
-            long_name=${word%%=*}
         fi
-        match_count=0
-        for option in "${long_options[@]}"; do
-            case ${option%=} in
-                "$long_name")
-                    matched_option=$option
-                    match_count=1
-                    break
-                    ;;
-                "$long_name"*)
-                    matched_option=$option
-                    ((++match_count))
-                    ;;
-            esac
-        done
-        ((match_count == 1)) || break
-        if [[ $matched_option == *= ]]; then
-            [[ $word == *=* ]] || ((i++))
+        _comp_cmd_tar__bsdtar_longopt "$word" || break
+        if [[ $REPLY == *= ]]; then
+            if [[ $word != *=* ]]; then
+                ((i++))
+            elif [[ ! $was_split ]] || ((i != cword)); then
+                continue
+            fi
+            if ((i == cword)); then
+                case $REPLY in
+                    --file=) prev=-f ;;
+                    --block-size= | --blocking-factor=) prev=-b ;;
+                esac
+            fi
         elif [[ $word == *=* ]]; then
             break
+        else
+            options+=("$REPLY")
         fi
-        option_words+=("${matched_option%=}")
     done
-    [[ $found_prev ]] || return 1
-    _comp_cmd_tar__preparse_cmdline "${option_words[@]}"
-    prev=-${prev: -1}
-}
-
-_comp_cmd_tar__is_bsdtar()
-{
-    [[ ${COMP_WORDS[0]} == ?(*/)bsdtar ]]
+    tar_mode_arg=-$short
+    [[ $prev == -f ]] && tar_mode_arg+=f
+    options+=("$tar_mode_arg")
 }
 
 _comp_cmd_tar__detect_ext()
 {
     local tars='@(@(tar|spkg)?(.@(Z|[bgx]z|bz2|lz?(ma|o)|zst))|t@([abglx]z|b?(z)2|zst)|cbt|gem|xbps)'
-    if _comp_cmd_tar__is_bsdtar; then
+    if [[ $basic_tar == bsdtar ]]; then
         # https://github.com/libarchive/libarchive/wiki/LibarchiveFormats
         tars=${tars/%\)/|pax|cpio|iso|zip|apk|ipa|hap|@(j|x)ar|mtree|a|7z|warc}
         if _comp_cmd_tar__extract_like_mode; then
@@ -644,7 +657,7 @@ _comp_cmd_tar__detect_ext()
     ext="$tars"
 
     if ! _comp_cmd_tar__extract_like_mode; then
-        if ! _comp_cmd_tar__is_bsdtar; then
+        if [[ $basic_tar != bsdtar ]]; then
             ext='@(tar|gem|spkg|cbt|xpbs)'
         fi
         case $tar_mode_arg:$tar_compression_mode in
@@ -869,9 +882,10 @@ _comp_cmd_tar__posix_prev_handle()
     return 1
 }
 
-_comp_cmd_tar__posix()
+_comp_cmd_tar__basic()
 {
-    local basic_tar=set
+    local basic_tar=$1
+    shift
 
     # Main mode, e.g. -x or -c (extract/creation)
     local tar_mode=none
@@ -883,7 +897,9 @@ _comp_cmd_tar__posix()
     local tar_compression_mode=none
 
     local cur prev words cword was_split comp_args
-    _comp_initialize -s -- "$@" || return
+    local exclude=
+    [[ $basic_tar == bsdtar ]] && exclude=:
+    _comp_initialize -s -n "$exclude" -- "$@" || return
 
     # Initialize option variables:
     # relatively compatible modes are {c,t,x}
@@ -902,9 +918,17 @@ _comp_cmd_tar__posix()
     short_opts="$short_arg_req$short_arg_none"
 
     local old_opt_progress old_opt_used old_opt_parsed
-    if [[ ! ${_comp_cmd_tar__bsd_shortopts-} ]] || ! _comp_cmd_tar__bsdtar_preparse; then
-        _comp_cmd_tar__preparse_cmdline "${words[@]}"
+    if [[ $basic_tar == bsdtar ]]; then
+        short_arg_req=bCfIsTWX
+        if [[ ! $was_split && $cur == *([[:blank:]]) &&
+            ${COMP_LINE:COMP_POINT:1} == [[:blank:]] ]]; then
+            cur=
+            if [[ ${words[cword]-} ]]; then
+                words=("${words[@]:0:cword}" "" "${words[@]:cword}")
+            fi
+        fi
     fi
+    _comp_cmd_tar__preparse_cmdline "${words[@]}"
 
     local ext
 
@@ -922,14 +946,18 @@ _comp_cmd_tar__posix()
     _comp_compgen_filedir
 }
 
+_comp_cmd_tar__posix()
+{
+    _comp_cmd_tar__basic posix "$@"
+}
+
 _comp_cmd_tar__bsdtar()
 {
-    local _comp_cmd_tar__bsd_shortopts=set
     if [[ $COMP_LINE == *=[\'\"]* ]]; then
         local COMP_WORDS=("${COMP_WORDS[@]}") COMP_CWORD=$COMP_CWORD
         _comp_cmd_tar__bsdtar_reassemble_quoted_values
     fi
-    _comp_cmd_tar__posix "$@"
+    _comp_cmd_tar__basic bsdtar "$@"
 }
 
 _comp_cmd_tar()

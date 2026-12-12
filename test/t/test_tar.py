@@ -147,12 +147,19 @@ class TestBsdtarCombinedOptions:
         "command",
         [
             "bsdtar -tf ",
+            "bsdtar t -vf ",
+            "bsdtar tC -c -vf ",
             "bsdtar -C . -tvf ",
             "bsdtar -C. -tf ",
             "bsdtar -C -c -tf ",
+            "bsdtar -C -c -t -f ",
             "bsdtar -C-c -tf ",
             "bsdtar --list -vf ",
+            "bsdtar --list --file ",
+            "bsdtar -t --file=test.",
+            "bsdtar -t -W file ",
             "bsdtar --exclude=pattern -tf ",
+            "bsdtar --exclude=a:b -tf ",
             "bsdtar --exclude -c -tf ",
             "bsdtar -W exclude -c -tf ",
             "bsdtar -W exclude='pattern' -tf ",
@@ -237,13 +244,32 @@ class TestBsdtarCombinedOptions:
             bash.expect_exact(MAGIC_MARK)
             assert archives == ["test.pax", archive]
 
-    @pytest.mark.complete("bsdtar -vf escape.", trail=" --xz -t", cwd="tar")
-    def test_compression_option_after_archive_argument(self, completion):
-        assert not completion
+    @pytest.mark.parametrize(
+        "command,trail",
+        [
+            ("bsdtar -vf ", " --xz -t"),
+            ("bsdtar -tf ", " --xz"),
+            ("bsdtar -t --file=", " --xz"),
+            ("bsdtar -t -Jvf ", ""),
+        ],
+    )
+    def test_compression_option(self, bash, command, trail):
+        assert assert_complete(bash, command, trail=trail, cwd="tar") == [
+            "archive.tar.xz",
+            "dir/",
+            "dir2/",
+        ]
 
-    @pytest.mark.complete("bsdtar -cb ", cwd="tar")
-    def test_block_size_argument(self, completion):
-        assert not completion
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "bsdtar -cb ",
+            "bsdtar -c --blocking-factor ",
+            "bsdtar -c --block-size=",
+        ],
+    )
+    def test_block_size_argument(self, bash, command):
+        assert not assert_complete(bash, command, cwd="tar")
 
     @pytest.mark.parametrize(
         "command",
@@ -253,7 +279,10 @@ class TestBsdtarCombinedOptions:
             "bsdtar -tCf ",
             "bsdtar -t -f -tf ",
             "bsdtar -t -- -tf ",
+            "bsdtar -t -- -f ",
             "bsdtar -t --exclude -tf ",
+            "bsdtar -t --exclude -f ",
+            "bsdtar -t -C --file ",
         ],
     )
     def test_no_pending_archive_argument(self, bash, command):
@@ -265,9 +294,13 @@ class TestBsdtarCombinedOptions:
     pre_cmds=["tar() { printf 'bsdtar 3.8.9\\n'; }"],
 )
 class TestTarWithBsdtarVersion:
-    @pytest.mark.complete("tar -tf ", cwd="tar")
+    @pytest.mark.complete("tar -tf ", cwd="bsdtar")
     def test_archive_argument(self, completion):
-        assert completion == "archive.tar.xz dir/ dir2/ escape.tar".split()
+        assert completion == ["test.pax", "test.rar"]
+
+    @pytest.mark.complete("tar -uf ", cwd="bsdtar")
+    def test_write_archive_argument(self, completion):
+        assert completion == ["test.pax", "test.shar"]
 
 
 @pytest.mark.bashcomp(
