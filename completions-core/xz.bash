@@ -31,7 +31,9 @@ _comp_cmd_xz()
             _comp_compgen -- -W "{0..$REPLY}"
             return
             ;;
-        --memlimit | --memlimit-compress | --memlimit-decompress | --memory | \
+        --memlimit | --memlimit-compress | --memlimit-decompress | \
+            --memlimit-mt-decompress | --memory | --block-size | \
+            --block-list | --flush-timeout | --filters | --filters1 | \
             --suffix | -${noargopts}[MS])
             return
             ;;
