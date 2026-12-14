@@ -22,7 +22,7 @@ _comp_cmd_xz()
             return
             ;;
         --format | -${noargopts}F)
-            _comp_compgen -- -W 'auto xz lzma raw'
+            _comp_compgen -- -W 'auto xz lzma lzip raw'
             return
             ;;
         --threads | -${noargopts}T)
