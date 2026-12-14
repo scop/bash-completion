@@ -32,7 +32,7 @@ _comp_cmd_xz()
             return
             ;;
         --memlimit | --memlimit-compress | --memlimit-decompress | --memory | \
-            --suffix | --delta | --lzma1 | --lzma2 | -${noargopts}[MS])
+            --suffix | -${noargopts}[MS])
             return
             ;;
         --help | --long-help | --version | --info-memory | -${noargopts}[hHV])
