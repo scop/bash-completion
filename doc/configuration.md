@@ -138,6 +138,23 @@ to have completion for their contents, so the default is unset.
 Available since version 2.12.
 Deprecated alias: `COMP_TAR_INTERNAL_PATHS`
 
+## GNU make target completion
+
+When bash-completion asks GNU make for target names, it sets the Makefile
+variable `__BASH_MAKE_COMPLETION__` to `1`. To leave an internal target
+out of completion while keeping it available in a normal build, define it
+only when this variable is unset or empty:
+
+```make
+ifndef __BASH_MAKE_COMPLETION__
+internal-report:
+	@echo "Internal report"
+endif
+```
+
+Targets that GNU make reports as intermediate prerequisites (for example,
+those marked with `.INTERMEDIATE`) are already omitted from completion.
+
 ## Shell options
 
 ### `no_empty_cmd_completion`
