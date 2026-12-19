@@ -221,14 +221,13 @@ _comp_cmd_tar__parse_old_opt()
     old_opt_used=""
     old_opt_parsed=()
 
-    local first_word char
+    local first_word=$1 char
 
     # current word is the first word
     [[ $cword -eq 1 && $cur && ${cur:0:1} != '-' ]] &&
         old_opt_progress=set
 
     # check that first argument does not begin with "-"
-    first_word=${words[1]}
     [[ $first_word && ${first_word:0:1} != "-" ]] &&
         old_opt_used=set
 
@@ -257,11 +256,12 @@ _comp_cmd_tar__preparse_cmdline()
 
     shift # progname
 
-    _comp_cmd_tar__parse_old_opt
     if [[ $basic_tar == bsdtar ]]; then
         local -a options=()
         _comp_cmd_tar__bsdtar_options
         set -- "${options[@]}"
+    else
+        _comp_cmd_tar__parse_old_opt "$1"
     fi
 
     for i in "$@"; do
@@ -509,12 +509,6 @@ _comp_cmd_tar__cleanup_prev()
 
 _comp_cmd_tar__bsdtar_reassemble_quoted_values()
 {
-    local word=
-    for word in "${COMP_WORDS[@]}"; do
-        [[ $word == +(=)[\'\"]*([=\'\"]) ]] && break
-    done
-    [[ $word == +(=)[\'\"]*([=\'\"]) ]] || return 0
-
     local rest=$COMP_LINE offset=0 start index=-1
     local word_pattern=$'([^[:space:]\'"\\\\;&|<>()]|\\\\.|\'[^\']*\'|"([^"\\\\]|\\\\.)*")+'
     local -a reassembled=()
@@ -579,61 +573,70 @@ _comp_cmd_tar__bsdtar_longopt()
     esac
 }
 
+_comp_cmd_tar__bsdtar_option_word()
+{
+    word=$1
+    local -a REPLY
+    if [[ ${word%%=*} == *[\'\"\\]* ]] &&
+        _comp_dequote "$word" && ((${#REPLY[@]} == 1)); then
+        word=${REPLY[0]}
+    fi
+}
+
 _comp_cmd_tar__bsdtar_options()
 {
     local noarg='[aBcHhJjkLlmnOoPpqrStUuvwxyZz]'
-    local -a REPLY
-    local i=1 word opt value short=
-    if [[ $old_opt_used ]]; then
-        short=${words[1]}
-        i=$((2 + ${#old_opt_parsed[@]}))
-    fi
-
+    local i word opt REPLY short=
     prev=
-    for (( ; i < ${#words[@]}; i++)); do
-        word=${words[i]}
-        if [[ $word == -- ]]; then
-            break
-        elif [[ $word == -+($noarg) ]]; then
-            short+=${word#-}
-            continue
-        elif [[ $word =~ ^-($noarg*)([$short_arg_req])(.*)$ ]]; then
-            short+=${BASH_REMATCH[1]}
-            opt=${BASH_REMATCH[2]}
-            value=${BASH_REMATCH[3]}
-            if [[ ! $value ]]; then
-                ((++i == cword)) && prev=-$opt
-                value=${words[i]-}
-            fi
-            [[ $opt == W && $value ]] || continue
-            word=--$value
-        elif [[ $word != --* ]]; then
-            break
-        fi
-
-        if [[ ${word%%=*} == *[\'\"\\]* ]]; then
-            _comp_dequote "$word" || break
-            ((${#REPLY[@]} == 1)) || break
-            word=${REPLY[0]}
-        fi
-        _comp_cmd_tar__bsdtar_longopt "$word" || break
-        if [[ $REPLY == *= ]]; then
-            if [[ $word != *=* ]]; then
-                ((i++))
-            elif [[ ! $was_split ]] || ((i != cword)); then
+    for ((i = 1; i < ${#words[@]}; i++)); do
+        _comp_cmd_tar__bsdtar_option_word "${words[i]}"
+        if ((i == 1)); then
+            _comp_cmd_tar__parse_old_opt "$word"
+            if [[ $old_opt_used ]]; then
+                short=$word
+                ((i += ${#old_opt_parsed[@]}))
                 continue
             fi
-            if ((i == cword)); then
-                case $REPLY in
-                    --file=) prev=-f ;;
-                    --block-size= | --blocking-factor=) prev=-b ;;
-                esac
-            fi
-        elif [[ $word == *=* ]]; then
-            break
-        else
-            options+=("$REPLY")
         fi
+        [[ $word == -* && $word != -- ]] || break
+        if [[ $word == -+($noarg) ]]; then
+            short+=${word#-}
+            continue
+        fi
+        if [[ $word != --* ]]; then
+            [[ $word =~ ^-($noarg*)([$short_arg_req])(.*)$ ]] || break
+            short+=${BASH_REMATCH[1]}
+            opt=${BASH_REMATCH[2]}
+            word=${BASH_REMATCH[3]}
+            if [[ $opt != W ]]; then
+                if [[ ! $word ]]; then
+                    ((++i == cword)) && prev=-$opt
+                fi
+                continue
+            fi
+            if [[ ! $word ]]; then
+                ((++i))
+                _comp_cmd_tar__bsdtar_option_word "${words[i]-}"
+            fi
+            word=--$word
+        fi
+
+        _comp_cmd_tar__bsdtar_longopt "$word" || break
+        if [[ $REPLY != *= ]]; then
+            [[ $word != *=* ]] || break
+            options+=("$REPLY")
+            continue
+        fi
+        if [[ $word == *=* ]]; then
+            ((i == cword)) && [[ $cur == *=* ]] || continue
+            cur=${cur#*=}
+        else
+            ((++i == cword)) || continue
+        fi
+        case $REPLY in
+            --file=) prev=-f ;;
+            --block-size= | --blocking-factor=) prev=-b ;;
+        esac
     done
     tar_mode_arg=-$short
     [[ $prev == -f ]] && tar_mode_arg+=f
@@ -887,62 +890,31 @@ _comp_cmd_tar__basic()
     local basic_tar=$1
     shift
 
-    # Main mode, e.g. -x or -c (extract/creation)
-    local tar_mode=none
-
-    # The mode argument, e.g. -cpf or -c
-    local tar_mode_arg=
-
-    # Compression mode - from long options
-    local tar_compression_mode=none
-
     local cur prev words cword was_split comp_args
-    local exclude=
-    [[ $basic_tar == bsdtar ]] && exclude=:
-    _comp_initialize -s -n "$exclude" -- "$@" || return
-
-    # Initialize option variables:
-    # relatively compatible modes are {c,t,x}
-    # relatively compatible options {b,f,m,v,w}
-    # Note: long_{opts,arg_{none,opt}} and short_arg_opt are currently unused
-    local long_opts short_opts \
-        long_arg_none long_arg_opt long_arg_req \
-        short_arg_none short_arg_opt short_arg_req
-    long_arg_none=""
-    long_arg_opt=""
-    long_arg_req=""
-    long_opts=""
-    short_arg_req="fb"
-    short_arg_opt=""
-    short_arg_none="wmv"
-    short_opts="$short_arg_req$short_arg_none"
-
-    local old_opt_progress old_opt_used old_opt_parsed
+    local short_opts=fbwmv short_arg_req=fb
     if [[ $basic_tar == bsdtar ]]; then
+        _comp_initialize -n := -- "$@" || return
         short_arg_req=bCfIsTWX
-        if [[ ! $was_split && $cur == *([[:blank:]]) &&
+        if [[ $cur == *([[:blank:]]) &&
             ${COMP_LINE:COMP_POINT:1} == [[:blank:]] ]]; then
             cur=
             if [[ ${words[cword]-} ]]; then
                 words=("${words[@]:0:cword}" "" "${words[@]:cword}")
             fi
         fi
+    else
+        _comp_initialize -s -- "$@" || return
     fi
+
+    local old_opt_progress old_opt_used old_opt_parsed ext
+    local tar_mode=none tar_compression_mode=none tar_mode_arg=
     _comp_cmd_tar__preparse_cmdline "${words[@]}"
-
-    local ext
-
     _comp_cmd_tar__detect_ext
-
     _comp_cmd_tar__adjust_PREV_from_old_option
 
     _comp_cmd_tar__posix_prev_handle && return
-
     _comp_cmd_tar__try_mode && return
-
     _comp_cmd_tar__try_list_archive && return
-
-    # file completion on relevant files
     _comp_compgen_filedir
 }
 
@@ -954,8 +926,13 @@ _comp_cmd_tar__posix()
 _comp_cmd_tar__bsdtar()
 {
     if [[ $COMP_LINE == *=[\'\"]* ]]; then
-        local COMP_WORDS=("${COMP_WORDS[@]}") COMP_CWORD=$COMP_CWORD
-        _comp_cmd_tar__bsdtar_reassemble_quoted_values
+        local word
+        for word in "${COMP_WORDS[@]}"; do
+            [[ $word == +(=)[\'\"]*([=\'\"]) ]] || continue
+            local COMP_WORDS=("${COMP_WORDS[@]}") COMP_CWORD=$COMP_CWORD
+            _comp_cmd_tar__bsdtar_reassemble_quoted_values
+            break
+        done
     fi
     _comp_cmd_tar__basic bsdtar "$@"
 }
