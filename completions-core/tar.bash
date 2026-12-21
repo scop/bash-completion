@@ -778,7 +778,7 @@ _comp_cmd_tar__bsdtar_options()
 {
     local noarg='[aBcHhJjkLlmnOoPpqrStUuvwxyZz]'
     local i word arg pending=
-    local -a REPLY words=("${words[@]}")
+    local -a REPLY words=("$@")
     local -a options=("${words[0]}") groups=()
     for ((i = 1; i < ${#words[@]}; i++)); do
         word=${words[i]}
@@ -831,7 +831,8 @@ _comp_cmd_tar__basic()
 {
     local short_opts=fbwmv old_opt_progress old_opt_used old_opt_parsed ext
     local tar_mode=none tar_compression_mode=none tar_mode_arg=
-    if [[ $basic_tar != bsdtar ]] || ! _comp_cmd_tar__bsdtar_options; then
+    if [[ $basic_tar != bsdtar ]] ||
+        ! _comp_cmd_tar__bsdtar_options "${words[@]}"; then
         _comp_cmd_tar__preparse_cmdline "${words[@]}"
     fi
     _comp_cmd_tar__detect_ext
