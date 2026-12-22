@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 from itertools import chain
 
@@ -19,13 +20,13 @@ LIVE_HOST = os.environ.get(
 
 class TestScp:
     @pytest.mark.complete("scp -F config ", cwd="scp")
-    def test_basic(self, hosts, completion):
+    def test_basic(self, hosts_from_hostfile, completion):
         expected = sorted(
             chain(
                 (
                     "%s:" % x
                     for x in chain(
-                        hosts,
+                        hosts_from_hostfile,
                         # From fixtures/scp/config
                         "gee hut".split(),
                         # From fixtures/scp/known_hosts
@@ -39,13 +40,13 @@ class TestScp:
         assert completion == expected
 
     @pytest.mark.complete("scp -F 'spaced  conf' ", cwd="scp")
-    def test_basic_spaced_conf(self, hosts, completion):
+    def test_basic_spaced_conf(self, hosts_from_hostfile, completion):
         expected = sorted(
             chain(
                 (
                     "%s:" % x
                     for x in chain(
-                        hosts,
+                        hosts_from_hostfile,
                         # From "fixtures/scp/spaced  conf"
                         "gee jar".split(),
                         # From fixtures/scp/known_hosts
@@ -100,6 +101,15 @@ class TestScp:
     def test_option_arg(self, completion):
         assert not completion  # and no errors either
 
+    def test_ciphers(self, bash):
+        assert_bash_exec(
+            bash,
+            "ssh() { [[ $1 == -Q && $2 == cipher ]] && echo mockcipher; }",
+        )
+        completion = assert_complete(bash, "scp -c ")
+        assert_bash_exec(bash, "unset -f ssh")
+        assert completion == "mockcipher"
+
     @pytest.mark.complete(
         "scp hostname-not-expected-to-exist-in-known-hosts:",
         shopt=dict(nullglob=True),
@@ -114,30 +124,63 @@ class TestScp:
     def test_remote_path_with_failglob(self, completion):
         assert not completion
 
-    def test_remote_path_with_spaces(self, bash):
+    @pytest.fixture(scope="class")
+    def needs_extra_escaping(self, bash):
+        usage = assert_bash_exec(
+            bash, "scp --usage 2>&1 || :", want_output=True
+        )
+        expr = re.compile(r"scp \[-[^[]+O")
+        if expr.search(usage):
+            return False
+        return True
+
+    def test_explicit_legacy_proto(self, bash):
+        assert_bash_exec(
+            bash, r"ssh() { printf '%s\n' 'abc def.txt' 'abc\ def.txt'; }"
+        )
+        abc_completion = assert_complete(bash, "scp -O remote_host:abc\\")
+        assert abc_completion == sorted(
+            [r"abc\\\ def.txt", r"abc\\\\\\\ def.txt"]
+        )
+
+        assert_bash_exec(bash, r"ssh() { printf '%s\n' 'ends_with_slash\'; }")
+        slash_end_completion = assert_complete(
+            bash, "scp -O remote_host:ends_w"
+        )
+        assert slash_end_completion.output == r"ith_slash\\\\ "
+        assert_bash_exec(bash, "unset -f ssh")
+
+    def test_remote_path_with_spaces(self, bash, needs_extra_escaping):
         assert_bash_exec(bash, "ssh() { echo 'spaces in filename.txt'; }")
         completion = assert_complete(bash, "scp remote_host:spaces")
         assert_bash_exec(bash, "unset -f ssh")
-        assert completion == r"\\\ in\\\ filename.txt"
+        if needs_extra_escaping:
+            assert completion == r"\\\ in\\\ filename.txt"
+        else:
+            assert completion == r"\ in\ filename.txt"
 
-    def test_remote_path_with_backslash(self, bash):
+    def test_remote_path_with_backslash(self, bash, needs_extra_escaping):
         assert_bash_exec(
             bash, r"ssh() { printf '%s\n' 'abc def.txt' 'abc\ def.txt'; }"
         )
         completion = assert_complete(bash, "scp remote_host:abc\\")
         assert_bash_exec(bash, "unset -f ssh")
 
-        # Note: The number of backslash escaping differs depending on the scp
-        # version.
-        assert completion == sorted(
-            [r"abc\ def.txt", r"abc\\\ def.txt"]
-        ) or completion == sorted([r"abc\\\ def.txt", r"abc\\\\\\\ def.txt"])
+        if needs_extra_escaping:
+            assert completion == sorted(
+                [r"abc\\\ def.txt", r"abc\\\\\\\ def.txt"]
+            )
+        else:
+            assert completion == sorted([r"abc\ def.txt", r"abc\\\ def.txt"])
 
-    def test_remote_path_with_backslash_2(self, bash):
+    def test_remote_path_with_backslash_2(self, bash, needs_extra_escaping):
         assert_bash_exec(
             bash, r"ssh() { [[ $1 == abc ]]; printf '%s\n' 'abc OK'; }"
         )
-        completion = assert_complete(bash, "scp remote_host:abc\\\\\\")
+        if needs_extra_escaping:
+            completion = assert_complete(bash, r"scp remote_host:abc\\\ ")
+        else:
+            completion = assert_complete(bash, r"scp remote_host:abc\ ")
         assert_bash_exec(bash, "unset -f ssh")
 
         assert completion == "OK"
@@ -204,11 +247,16 @@ class TestScp:
         )
         assert completion.output == r"file\\ "
 
-    def test_remote_path_ending_with_backslash(self, bash):
+    def test_remote_path_ending_with_backslash(
+        self, bash, needs_extra_escaping
+    ):
         assert_bash_exec(bash, "ssh() { echo 'hypothetical\\'; }")
         completion = assert_complete(bash, "scp remote_host:hypo")
         assert_bash_exec(bash, "unset -f ssh")
-        assert completion.output == r"thetical\\\\ "
+        if needs_extra_escaping:
+            assert completion.output == r"thetical\\\\ "
+        else:
+            assert completion.output == r"thetical\\ "
 
     @pytest.fixture
     def tmpdir_mkfifo(self, bash, tmp_path_factory):
@@ -255,6 +303,45 @@ class TestScp:
     @pytest.mark.complete(r"scp spaced\ ", cwd="scp")
     def test_local_path_with_spaces_2(self, completion):
         assert completion == r"\ conf"
+
+    @pytest.mark.parametrize(
+        "word,expected",
+        [
+            ("mat", "\b" * 3 + "MatchCase "),
+            ("TestDir/mat", "\b" * 3 + "MatchCase "),
+            ("testd", "\b" * 5 + "TestDir/"),
+            (".hid", "\b" * 3 + "Hidden "),
+            ("./spac", "\b" * 4 + r"Space\ \ \[Case\]" + " "),
+        ],
+        ids=["file", "nested-file", "directory", "dotfile", "escaped-file"],
+    )
+    def test_local_path_ignore_case(self, bash, tmp_path, word, expected):
+        (tmp_path / "MatchCase").touch()
+        (tmp_path / "Space  [Case]").touch()
+        (tmp_path / ".Hidden").touch()
+        subdir = tmp_path / "TestDir"
+        subdir.mkdir()
+        (subdir / "MatchCase").touch()
+
+        assert_bash_exec(bash, 'bind "set completion-ignore-case on"')
+        try:
+            completion = assert_complete(
+                bash, f"scp {word}", cwd=tmp_path, shopt=dict(nocaseglob=False)
+            )
+            assert completion.output == expected
+        finally:
+            assert_bash_exec(bash, 'bind "set completion-ignore-case off"')
+
+    @pytest.mark.parametrize(
+        "word,expected", [("./mat", ""), ("./Mat", "chCase ")]
+    )
+    def test_local_path_case_sensitive(self, bash, tmp_path, word, expected):
+        (tmp_path / "MatchCase").touch()
+        assert_bash_exec(bash, 'bind "set completion-ignore-case off"')
+        completion = assert_complete(
+            bash, f"scp {word}", cwd=tmp_path, shopt=dict(nocaseglob=False)
+        )
+        assert completion.output == expected
 
     @pytest.fixture
     def tmpdir_backslash_2(self, bash, tmp_path_factory):

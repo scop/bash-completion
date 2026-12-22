@@ -1,4 +1,4 @@
-# bash completion for rpm                                  -*- shell-script -*-
+# bash completion for rpm
 
 # helper functions
 
@@ -298,7 +298,7 @@ _comp_cmd_rpmbuild()
     fi
 
     # Figure out file extensions to complete
-    local word ext
+    local word ext=""
     for word in "${words[@]}"; do
         case $word in
             -b? | --clean | --nobuild)
@@ -318,5 +318,3 @@ _comp_cmd_rpmbuild()
     [[ $ext ]] && _comp_compgen_filedir "$ext"
 } &&
     complete -F _comp_cmd_rpmbuild rpmbuild rpmbuild-md5
-
-# ex: filetype=sh

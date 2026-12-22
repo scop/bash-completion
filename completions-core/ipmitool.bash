@@ -1,4 +1,4 @@
-# bash completion for ipmitool                             -*- shell-script -*-
+# bash completion for ipmitool
 
 _comp_cmd_ipmitool__singleline_help()
 {
@@ -28,7 +28,7 @@ _comp_cmd_ipmitool()
             return
             ;;
         -*H)
-            _comp_compgen_known_hosts -- "$cur"
+            _comp_compgen_known_hosts
             return
             ;;
         -*[fSO])
@@ -64,7 +64,7 @@ _comp_cmd_ipmitool()
     local cmds=(raw i2c spd lan chassis power event mc sdr sensor fru gendev
         sel pef sol tsol isol user channel session sunoem kontronoem picmg fwum
         firewall shell exec set hpm ekanalyzer)
-    local i c cmd="" has_cmd="" subcmd
+    local i c cmd="" has_cmd="" subcmd=""
     for ((i = 1; i < cword; i++)); do
         [[ $has_cmd ]] && subcmd=${words[i]} && break
         for c in "${cmds[@]}"; do
@@ -189,5 +189,3 @@ _comp_cmd_ipmitool()
     esac
 } &&
     complete -F _comp_cmd_ipmitool ipmitool
-
-# ex: filetype=sh
