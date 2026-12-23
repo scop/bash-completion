@@ -1,6 +1,10 @@
 import pytest
 
-from conftest import assert_bash_exec, assert_complete
+from conftest import (
+    assert_bash_exec,
+    assert_complete,
+    prepare_fixture_dir,
+)
 
 
 @pytest.mark.bashcomp(ignore_env=r"^[+-]_comp_cmd_scp__path_esc=")
@@ -86,3 +90,26 @@ class TestRsync:
 
         """
         assert completion == r"\ conf" or completion == r"\\\ conf"
+
+    @pytest.fixture(scope="class")
+    def spaced_dir(self, tmp_path_factory):
+        return prepare_fixture_dir(
+            tmp_path_factory,
+            files=["foo qux/bar/in ner.txt"],
+            dirs=["foo qux", "foo qux/bar"],
+        )
+
+    @pytest.mark.parametrize(
+        "cmd,expected",
+        [
+            (r"rsync foo\ qux/bar/in", r"\ ner.txt"),
+            ("rsync 'foo qux/bar/in", "ner.txt'"),
+            ('rsync "foo qux/bar/in', 'ner.txt"'),
+            ("rsync 'foo qux/ba", "r'/"),
+        ],
+    )
+    def test_local_path_in_dir_with_spaces(
+        self, bash, spaced_dir, cmd, expected
+    ):
+        completion = assert_complete(bash, cmd, cwd=spaced_dir)
+        assert completion == expected
