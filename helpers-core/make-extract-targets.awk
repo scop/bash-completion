@@ -17,7 +17,11 @@ BEGIN {
   prefix_replace = ENVIRON["prefix_replace"];
   is_target_block = 0;
   is_phony_target = 0;
+  is_intermediate = 0;
   target = "";
+
+  all_secondary = 0;
+  nintermediate = 0;
 }
 
 function starts_with(str, prefix) {
@@ -44,6 +48,7 @@ NR == 1, /^# +Make data base/ { next; }
   # https://github.com/scop/bash-completion/pull/1577
   is_target_block = 0;
   is_phony_target = 0;
+  is_intermediate = 0;
   target = "";
   next;
 }
@@ -53,14 +58,16 @@ NR == 1, /^# +Make data base/ { next; }
 # The stuff below here decides whether an explicit target
 #  should be output.
 
+# When .SECONDARY has no prerequisites, GNU make marks all the targets as
+# intermediate, so the mark does not tell anything about each target.
+/^\.SECONDARY:$/ { all_secondary = 1; }
+
 # only process the targets the user wants.
 starts_with($0, prefix) { is_target_block = 1; }
 is_target_block == 0 { next; }
 
-/^# +File is an intermediate prerequisite/ { # cancel the block
-  is_target_block = 0;
-  is_phony_target = 0;
-  target = "";
+/^# +File is an intermediate prerequisite/ {
+  is_intermediate = 1;
   next;
 }
 
@@ -80,6 +87,9 @@ is_target_block == 0 { next; }
   if (target != "") {
     if (is_phony_target) {
       print "phony:" target;
+    } else if (is_intermediate) {
+      # .SECONDARY may come later, so whether to output this is decided in END.
+      intermediate[nintermediate++] = target;
     } else {
       print "file:" target;
     }
@@ -87,6 +97,7 @@ is_target_block == 0 { next; }
   }
   is_target_block = 0;
   is_phony_target = 0;
+  is_intermediate = 0;
   next;
 }
 
@@ -124,4 +135,10 @@ is_target_block == 0 { next; }
     target = prefix_replace substr(target, 1 + length(prefix));
 
   next;
+}
+
+END {
+  if (all_secondary)
+    for (i = 0; i < nintermediate; i++)
+      print "file:" intermediate[i];
 }
