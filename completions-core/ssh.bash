@@ -609,7 +609,11 @@ _comp_xfunc_scp_compgen_local_files()
     # parts of the filename, so let Readline do the quoting.  This is not
     # possible with a prefix, with which Bash does not recognize filenames.
     if [[ ! ${1-} && $cur == [\'\"]* ]] && ! _comp_dequote "$cur"; then
-        _comp_compgen -a filedir ${_dirs_only:+-d}
+        local _word=$cur
+        # Expand variables here, because Readline would escape their "$".
+        [[ ${cur//\\?/} == \"*\$* ]] && _comp_dequote_incomplete "$cur" &&
+            _word=\"$REPLY
+        _comp_compgen -ac "$_word" filedir ${_dirs_only:+-d}
         return
     fi
 

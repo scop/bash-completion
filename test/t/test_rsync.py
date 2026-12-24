@@ -113,3 +113,9 @@ class TestRsync:
     ):
         completion = assert_complete(bash, cmd, cwd=spaced_dir)
         assert completion == expected
+
+    def test_local_path_with_variable_in_double_quotes(self, bash, spaced_dir):
+        completion = assert_complete(
+            bash, 'rsync "$d/bar/in', cwd=spaced_dir, env={"d": "'foo qux'"}
+        )
+        assert completion.output.endswith('foo qux/bar/in ner.txt"')
