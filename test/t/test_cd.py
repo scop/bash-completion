@@ -63,3 +63,32 @@ class TestCd:
             "foo.d/",
             "ld.so.conf.d/",
         ]
+
+    @pytest.mark.complete("cd ../", cwd="shared/default")
+    def test_parent_dir_listing_excludes_cwd(self, completion):
+        """The current directory is not offered via its parent path."""
+        assert completion == [".ssh/", "bin/", "empty_dir/", "ld.so.conf.d/"]
+
+    @pytest.mark.complete("cd ../", cwd="shared/default/foo.d")
+    def test_parent_dir_listing_excludes_cwd_with_space(self, completion):
+        assert completion == r"bar\ bar.d/"
+
+    @pytest.mark.complete("cd ../d", cwd="shared/default")
+    def test_parent_dir_cwd_not_completed(self, completion):
+        assert not completion
+
+    @pytest.mark.complete("cd ../f", cwd="shared/default/foo.d")
+    def test_parent_dir_cwd_not_completed_from_subdir(self, completion):
+        assert not completion
+
+    @pytest.mark.complete("cd ../../shared/d", cwd="shared/default")
+    def test_parent_dir_cwd_not_completed_deeper(self, completion):
+        assert not completion
+
+    @pytest.mark.complete("cd ../b", cwd="shared/default")
+    def test_parent_dir_sibling_completed(self, completion):
+        assert completion == "in/"
+
+    @pytest.mark.complete("cd ../default", cwd="shared/default")
+    def test_parent_dir_cwd_typed_explicitly(self, completion):
+        assert completion == "/"

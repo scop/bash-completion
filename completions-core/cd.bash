@@ -76,5 +76,30 @@ _comp_cmd_cd()
     _comp_cmd_cd__compgen_cdable_vars
     _comp_compgen -ai cd cdpath
     _comp_compgen -a filedir -d
+
+    # Do not offer paths that lead back to the current directory itself,
+    # e.g. "../foo" when completing "cd ../f" from within "foo".  Candidates
+    # are normalized lexically without resolving symlinks, the way cd treats
+    # them.  A candidate equal to what was typed is kept so that a slash can
+    # still be appended to it.  Without ".." in the current word no candidate
+    # can lead back here.
+    if [[ $cur == *..* ]]; then
+        local _pwd _i REPLY
+        _comp_abspath .
+        _pwd=$REPLY
+        for _i in "${!COMPREPLY[@]}"; do
+            case ${COMPREPLY[_i]} in
+                .. | ../* | */.. | */../*) ;;
+                *) continue ;;
+            esac
+            _comp_abspath "${COMPREPLY[_i]}"
+            if [[ $REPLY == "$_pwd" && ${COMPREPLY[_i]} != "$cur" ]]; then
+                unset -v 'COMPREPLY[_i]'
+            fi
+        done
+        if ((${#COMPREPLY[@]})); then
+            COMPREPLY=("${COMPREPLY[@]}")
+        fi
+    fi
 }
 complete -F _comp_cmd_cd -o nospace cd pushd
