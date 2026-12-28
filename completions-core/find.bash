@@ -69,9 +69,9 @@ _comp_cmd_find()
         [[ $i == [-\(\),\!]* ]] && exprfound=set && break
     done
 
-    # handle case where first parameter is not a dash option
+    # Complete starting paths (files or directories) before the expression.
     if [[ ! $exprfound && $cur != [-\(\),\!]* ]]; then
-        _comp_compgen_filedir -d
+        _comp_compgen_filedir
         return
     fi
 

@@ -6,6 +6,14 @@ class TestFind:
     def test_1(self, completion):
         assert completion
 
+    @pytest.mark.complete("find ", cwd="shared/default")
+    def test_starting_paths(self, completion):
+        assert completion == ["bar", "bar bar.d/", "foo", "foo.d/"]
+
+    @pytest.mark.complete("find foo.d ", cwd="shared/default")
+    def test_additional_starting_paths(self, completion):
+        assert completion == ["bar", "bar bar.d/", "foo", "foo.d/"]
+
     @pytest.mark.complete("find -fstype ")
     def test_2(self, completion):
         assert completion
