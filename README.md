@@ -149,11 +149,10 @@ A. To override a completion for a specific command, you can install your own
    precedence over the one shipped by us or the one installed systemwide.  To
    install a completion on per user basis, put the completion file at
    `<userdir>/completions/<cmd>.bash`, where `<cmd>` is the command name and
-   `<userdir>` is one of the user directories.  The user directories are
-   specified by the colon-separated `$BASH_COMPLETION_USER_DIR` (defaults to
-   `$XDG_DATA_HOME/bash-completion`, or `~/.local/share/bash-completion` if
-   `$XDG_DATA_HOME` is not set).  They will be loaded automatically on demand
-   when the respective command is being completed.
+   `<userdir>` is one of the user directories specified by
+   [`BASH_COMPLETION_USER_DIR`](doc/configuration.md#bash_completion_user_dir).
+   They will be loaded automatically on demand when the respective command is
+   being completed.
 
    > [!NOTE]
    > See also the answer to Q4 for considerations for those files' names, they

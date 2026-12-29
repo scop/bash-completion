@@ -32,6 +32,18 @@ use are `/etc/bash_completion.d`, and `bash_completion.d` relative to
 
 Available since version 1.1.
 
+### `BASH_COMPLETION_USER_DIR`
+
+Colon-separated list of user directories. For a command `<cmd>`, the
+completion files `<dir>/completions/<cmd>.bash` and `<dir>/completions/<cmd>`
+are looked up in each directory on demand, and they take precedence over the
+ones shipped by bash-completion or installed systemwide. The `*.bash` files in
+`<dir>/startup` are sourced when `bash_completion` is loaded. If unset or null,
+`$XDG_DATA_HOME/bash-completion` is used, or `~/.local/share/bash-completion`
+if `$XDG_DATA_HOME` is unset or null.
+
+Available since version 2.2.
+
 ### `BASH_COMPLETION_FILEDIR_FALLBACK`
 
 If set and not null, completions that look for filenames based on their
