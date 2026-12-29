@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.19.1](https://github.com/scop/bash-completion/compare/2.19.0...2.19.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **find:** complete files as starting paths ([0853273](https://github.com/scop/bash-completion/commit/0853273da10c97b810dbe89f44b6844a14343296)), refs [#421](https://github.com/scop/bash-completion/issues/421)
+
 ## [2.19.0](https://github.com/scop/bash-completion/compare/2.18.0...2.19.0) (2026-12-05)
 
 
