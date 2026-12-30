@@ -456,21 +456,19 @@ _comp_cmd_sftp()
 _comp_cmd_scp__path_esc='[][(){}<>"'"'"',:;^&!$=?`\\|[:space:]]'
 
 # Escape shell special characters in filenames by backslash.  This also
-# suffixes a space or a slash based on the file type.
+# suffixes a space to non-directory names.
 #
 # Note: With a non-empty prefix ($1 of _comp_xfunc_scp_compgen_local_files),
 # Bash will not recognize any filenames, so we need to perform the proper
-# quoting manually.  We also need to manually suffix a space or a slash based
-# on the file type because "-o nospace" is specified.  One might think of using
+# quoting manually.  We also need to manually suffix a space to non-directory
+# names because "-o nospace" is specified.  One might think of using
 # "compopt +o nospace" instead, but it would suffix a space to directory names
 # unexpectedly.
 #
-# FIXME: With the current strategy of using "ls -FL", we cannot distinguish the
-# filenames that end with one of the type-classifier characters.  For example,
-# a regular file "pipe|" and a named pipe "pipe" would both produce the
-# identical result "pipe|" with "ls -1FL".  As a consequence, those characters
-# at the end of the filename are removed unexpectedly.  To solve this problem,
-# we need to give up relying on "ls -1FL". See
+# Note: We use "ls -p" rather than "ls -F" because "ls -F" also marks
+# executables, symlinks, named pipes, etc. with "*@|=>", which cannot be told
+# apart from the same characters at the end of a filename.  "ls -p" only
+# suffixes "/" to directories, which cannot appear in a filename.  See
 # https://github.com/scop/bash-completion/issues/1245
 #
 # Options:
@@ -478,9 +476,8 @@ _comp_cmd_scp__path_esc='[][(){}<>"'"'"',:;^&!$=?`\\|[:space:]]'
 # @param $1 escape_replacement - If a non-empty value is specified, special
 #     characters are replaced with the specified value (instead of the default
 #     '\\&').
-# @stdin List of filenames in the "ls -1F" format, where filenames are
-#     separated by newlines, and characters /*@|=> are suffixed based on the
-#     types of the files.
+# @stdin List of filenames in the "ls -1p" format, where filenames are
+#     separated by newlines, and directory names are suffixed with "/".
 _comp_cmd_scp__escape_path()
 {
     local OPTIND=1 OPTARG="" OPTERR=0 opt dirs_only=""
@@ -502,10 +499,8 @@ _comp_cmd_scp__escape_path()
             -e '/[^/]$/d' \
             -e 's/'"$_comp_cmd_scp__path_esc"'/'"$escape_replacement"'/g'
     else
-        # escape problematic characters; remove executable, symlink, pipe,
-        # socket and door indicators; add space at end of file names
+        # escape problematic characters; add space at end of file names
         command sed \
-            -e 's/[*@|=>]$//g' \
             -e 's/'"$_comp_cmd_scp__path_esc"'/'"$escape_replacement"'/g' \
             -e 's/[^/]$/& /g'
     fi
@@ -579,7 +574,7 @@ _comp_xfunc_scp_compgen_remote_files()
 
     local _files
     _files=$(ssh -o 'Batchmode yes' "$_userhost" \
-        command ls -aF1dL "$_path*" </dev/null 2>/dev/null |
+        command ls -ap1dL "$_path*" </dev/null 2>/dev/null |
         _comp_cmd_scp__escape_path ${_dirs_only:+'-d'} -- \
             "$_escape_replacement")
     _comp_compgen -R split -l -- "$_files"
@@ -611,7 +606,7 @@ _comp_xfunc_scp_compgen_local_files()
     local files
     _comp_expand_glob -i files '"$cur_val"*' || return 0
     _comp_compgen -RU files split -l ${1:+-P "$1"} -- "$(
-        command ls -aF1dL "${files[@]}" 2>/dev/null |
+        command ls -ap1dL "${files[@]}" 2>/dev/null |
             _comp_cmd_scp__escape_path ${_dirs_only:+'-d'}
     )"
 }
