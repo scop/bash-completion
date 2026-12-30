@@ -178,6 +178,10 @@ _comp_cmd_make()
             _comp_cmd_make__truncate_non_unique_paths
 
         if [[ $mode != -d ]]; then
+            # An existing absolute path can be a goal even when it is not
+            # listed in the make database. Fall back to filename completion.
+            [[ $cur == ?([\'\"])/* ]] && compopt -o default
+
             # Completion will occur if there is only one suggestion
             # so set options for completion based on the first one
             [[ ${COMPREPLY-} == */ ]] && compopt -o nospace

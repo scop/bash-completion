@@ -3,6 +3,8 @@ import sys
 
 import pytest
 
+from conftest import assert_complete
+
 
 class TestMake:
     @pytest.fixture
@@ -182,6 +184,42 @@ class TestMakeOptions:
     @pytest.mark.complete("make -f make/test3/Makefile install")
     def test_file_option(self, completion):
         assert completion == ["install", "install/local", "install/strip"]
+
+    @pytest.mark.parametrize(
+        "filename, quote, expected",
+        [
+            ("report.html", "", "ort.html"),
+            ("report draft.html", "", r"ort\ draft.html"),
+            ("report draft.html", '"', 'ort draft.html"'),
+            ("report draft.html", "'", "ort draft.html'"),
+        ],
+        ids=["plain", "escaped-space", "double-quoted", "single-quoted"],
+    )
+    def test_absolute_file_target(
+        self, bash, tmp_path, filename, quote, expected
+    ):
+        (tmp_path / "Rules.mk").write_text("all:;\n%.html: %.txt;\n")
+        (tmp_path / filename).touch()
+
+        completion = assert_complete(
+            bash, f"make -f Rules.mk {quote}{tmp_path}/rep", cwd=tmp_path
+        )
+        assert completion == expected
+
+    def test_explicit_absolute_target_takes_precedence(self, bash, tmp_path):
+        (tmp_path / "Rules.mk").write_text(f"{tmp_path}/report-generated:;\n")
+        (tmp_path / "report.html").touch()
+
+        completion = assert_complete(
+            bash, f"make -f Rules.mk {tmp_path}/rep", cwd=tmp_path
+        )
+        assert completion == "ort-generated"
+
+    def test_plain_prefix_does_not_complete_files(self, bash, tmp_path):
+        (tmp_path / "Rules.mk").write_text("all:;\n")
+        (tmp_path / "report.html").touch()
+
+        assert not assert_complete(bash, "make -f Rules.mk rep", cwd=tmp_path)
 
 
 @pytest.mark.bashcomp(cmd="make", require_cmd=True, cwd="make/test4")
