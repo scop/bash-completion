@@ -22,7 +22,7 @@ _comp_cmd_xz()
             return
             ;;
         --format | -${noargopts}F)
-            _comp_compgen -- -W 'auto xz lzma raw'
+            _comp_compgen -- -W 'auto xz lzma lzip raw'
             return
             ;;
         --threads | -${noargopts}T)
@@ -31,8 +31,10 @@ _comp_cmd_xz()
             _comp_compgen -- -W "{0..$REPLY}"
             return
             ;;
-        --memlimit | --memlimit-compress | --memlimit-decompress | --memory | \
-            --suffix | --delta | --lzma1 | --lzma2 | -${noargopts}[MS])
+        --memlimit | --memlimit-compress | --memlimit-decompress | \
+            --memlimit-mt-decompress | --memory | --block-size | \
+            --block-list | --flush-timeout | --filters | --filters1 | \
+            --suffix | -${noargopts}[MS])
             return
             ;;
         --help | --long-help | --version | --info-memory | -${noargopts}[hHV])
