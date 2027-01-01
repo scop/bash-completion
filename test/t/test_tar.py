@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from conftest import assert_bash_exec
+from conftest import assert_bash_exec, assert_complete
 
 
 @pytest.mark.bashcomp(ignore_env=r"^-declare -f _comp_cmd_tar$")
@@ -133,3 +133,100 @@ class TestTar:
         assert completion == "archive.tar.xz dir/ dir2/".split()
 
     # TODO: "tar tf escape.tar a/b"
+
+
+@pytest.mark.bashcomp(cmd="bsdtar")
+class TestBsdtarShortOptions:
+    @pytest.mark.complete("bsdtar ")
+    def test_no_options(self, completion):
+        assert completion == ["c", "t", "x"]
+
+    @pytest.mark.parametrize(
+        "args",
+        [
+            "-tf",
+            "t -vf",
+            "--list -vf",
+            "-C . -tvf",
+            "-C -c -tf",
+            "-C-c -tf",
+            "tC -c -vf",
+            "tC . -vf",
+            "-t -z -f",
+            "-t - -f",
+            '"-tf"',
+            '-t "-v" -f',
+            '-t "--exclude=*.tmp" -f',
+            '-t -C"${dir:-.}" -f',
+            "-t --exclude -c -f",
+            "-t --exclude -c -vf",
+            "-t -W exclude -c -f",
+            "-tWexclude -c -vf",
+        ],
+    )
+    def test_archive(self, bash, args):
+        assert assert_complete(bash, f"bsdtar {args} ", cwd="bsdtar") == [
+            "test.pax",
+            "test.rar",
+        ]
+
+    @pytest.mark.parametrize(
+        "args",
+        [
+            "-cb",
+            "-tCf",
+            "-tbf",
+            "-tfarchivef",
+            "-t -C -tf",
+            "-t -f -tf",
+            "-t -- -tf",
+            "-t -- -f",
+            "-t --exclude -tf",
+            "-t -W exclude -tf",
+        ],
+    )
+    def test_no_archive(self, bash, args):
+        assert not assert_complete(bash, f"bsdtar {args} ", cwd="bsdtar")
+
+    @pytest.mark.parametrize("args", ["-t $flags -f", "$flags -t -f"])
+    def test_variable(self, bash, args):
+        assert assert_complete(
+            bash, f"bsdtar {args} ", env={"flags": "-v"}, cwd="bsdtar"
+        ) == ["test.pax", "test.rar"]
+
+    @pytest.mark.complete("bsdtar -cf ", cwd="tar")
+    def test_create(self, completion):
+        assert completion == ["dir/", "dir2/"]
+
+    @pytest.mark.parametrize(
+        "args,trail",
+        [("-tJf", ""), ("-t -Jvf", ""), ('-t "-Jvf"', ""), ("-tf", " --xz")],
+    )
+    def test_xz(self, bash, args, trail):
+        assert assert_complete(
+            bash, f"bsdtar {args} ", trail=trail, cwd="tar"
+        ) == ["archive.tar.xz", "dir/", "dir2/"]
+
+    @pytest.mark.complete("bsdtar -vf test.", trail=" -C -c -t", cwd="bsdtar")
+    def test_mode_after_cursor(self, completion):
+        assert completion == ["test.pax", "test.rar"]
+
+
+@pytest.mark.bashcomp(
+    ignore_env=r"^-declare -f _comp_cmd_tar$",
+    pre_cmds=["tar() { printf 'bsdtar 3.8.9\\n'; }"],
+)
+class TestTarWithBsdtarVersion:
+    @pytest.mark.complete("tar -tf ", cwd="tar")
+    def test_archive_argument(self, completion):
+        assert completion == ["archive.tar.xz", "dir/", "dir2/", "escape.tar"]
+
+
+@pytest.mark.bashcomp(
+    ignore_env=r"^-declare -f _comp_cmd_tar$",
+    pre_cmds=["tar() { return 1; }"],
+)
+class TestTarWithoutVersion:
+    @pytest.mark.complete("tar -tf ", cwd="tar")
+    def test_archive_argument(self, completion):
+        assert not completion

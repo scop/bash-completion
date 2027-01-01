@@ -751,52 +751,96 @@ _comp_cmd_tar__posix_prev_handle()
 
 _comp_cmd_tar__posix()
 {
-    local basic_tar=set
-
-    # Main mode, e.g. -x or -c (extract/creation)
-    local tar_mode=none
-
-    # The mode argument, e.g. -cpf or -c
-    local tar_mode_arg=
-
-    # Compression mode - from long options
-    local tar_compression_mode=none
-
+    local basic_tar=posix short_arg_req=fb
     local cur prev words cword was_split comp_args
     _comp_initialize -s -- "$@" || return
+    _comp_cmd_tar__basic
+}
 
-    # Initialize option variables:
-    # relatively compatible modes are {c,t,x}
-    # relatively compatible options {b,f,m,v,w}
-    # Note: long_{opts,arg_{none,opt}} and short_arg_opt are currently unused
-    local long_opts short_opts \
-        long_arg_none long_arg_opt long_arg_req \
-        short_arg_none short_arg_opt short_arg_req
-    long_arg_none=""
-    long_arg_opt=""
-    long_arg_req=""
-    long_opts=""
-    short_arg_req="fb"
-    short_arg_opt=""
-    short_arg_none="wmv"
-    short_opts="$short_arg_req$short_arg_none"
+_comp_cmd_tar__bsdtar()
+{
+    local basic_tar=bsdtar short_arg_req=bCfIsTWX
+    local cur prev words cword was_split comp_args
+    _comp_initialize -s -n : -- "$@" || return
 
-    local old_opt_progress old_opt_used old_opt_parsed
-    _comp_cmd_tar__preparse_cmdline "${words[@]}"
+    if [[ ! $was_split && $cur == *([[:blank:]]) &&
+        ${COMP_LINE:COMP_POINT:1} == [[:blank:]] ]]; then
+        cur=
+        if [[ ${words[cword]-} ]]; then
+            words=("${words[@]:0:cword}" "" "${words[@]:cword}")
+        fi
+    fi
 
-    local ext
+    _comp_cmd_tar__basic
+}
 
+_comp_cmd_tar__bsdtar_options()
+{
+    local noarg='[aBcHhJjkLlmnOoPpqrStUuvwxyZz]'
+    local i word arg pending=
+    local -a REPLY words=("$@")
+    local -a options=("${words[0]}") groups=()
+    for ((i = 1; i < ${#words[@]}; i++)); do
+        word=${words[i]}
+        if [[ ${word%%=*} == *[\'\"\\]* ]] &&
+            _comp_dequote "$word" && ((${#REPLY[@]} == 1)); then
+            word=${REPLY[0]}
+            words[i]=$word
+        fi
+        if [[ $word =~ ^(-$noarg*[$short_arg_req])(.*)$ ]]; then
+            groups+=("${BASH_REMATCH[1]}")
+            arg=${BASH_REMATCH[2]}
+            if [[ ! $arg ]]; then
+                ((++i))
+                ((i == cword)) && pending=$word
+                arg=${words[i]-}
+            fi
+            [[ ${BASH_REMATCH[1]} == *W ]] || continue
+            word=--$arg
+        fi
+        case $word in
+            --) break ;;
+            --*=*) continue ;;
+            --exclude) ((++i)) ;;
+            --append | --create | --extract | --list | --update | \
+                --bzip2 | --compress | --gunzip | --gzip | --lzma | --lzip | \
+                --lzop | --uncompress | --xz | --zstd) options+=("$word") ;;
+            --*) return 1 ;;
+            -*($noarg)) groups+=("$word") ;;
+            -*) break ;;
+            *'$'*) return 1 ;;
+            *)
+                ((i == 1)) || break
+                local arg_opts=${word//[^$short_arg_req]/}
+                ((i += ${#arg_opts}))
+                groups+=("-$word")
+                ;;
+        esac
+    done
+    _comp_cmd_tar__preparse_cmdline "${options[@]}" ${groups[@]+"${groups[@]}"}
+    prev=
+    if [[ $pending ]]; then
+        prev=-${pending: -1}
+        if [[ $prev == -f ]]; then
+            tar_mode_arg=$pending
+        fi
+    fi
+}
+
+_comp_cmd_tar__basic()
+{
+    local short_opts=fbwmv old_opt_progress old_opt_used old_opt_parsed ext
+    local tar_mode=none tar_compression_mode=none tar_mode_arg=
+    if [[ $basic_tar != bsdtar ]] ||
+        ! _comp_cmd_tar__bsdtar_options "${words[@]}"; then
+        _comp_cmd_tar__preparse_cmdline "${words[@]}"
+    fi
     _comp_cmd_tar__detect_ext
-
     _comp_cmd_tar__adjust_PREV_from_old_option
 
     _comp_cmd_tar__posix_prev_handle && return
-
     _comp_cmd_tar__try_mode && return
-
     _comp_cmd_tar__try_list_archive && return
-
-    # file completion on relevant files
     _comp_compgen_filedir
 }
 
@@ -805,6 +849,9 @@ _comp_cmd_tar()
     local cmd=${COMP_WORDS[0]} func line
     line=$("$cmd" --version 2>/dev/null)
     case "$line" in
+        "bsdtar "*)
+            func=_comp_cmd_tar__bsdtar
+            ;;
         *GNU*)
             func=_comp_cmd_tar__gnu
             ;;
@@ -826,11 +873,11 @@ _comp_cmd_tar()
 if [[ ${BASH_COMPLETION_CMD_TAR_INTERNAL_PATHS-} ]]; then
     complete -F _comp_cmd_tar -o dirnames tar
     complete -F _comp_cmd_tar__gnu -o dirnames gtar
-    complete -F _comp_cmd_tar__posix -o dirnames bsdtar
+    complete -F _comp_cmd_tar__bsdtar -o dirnames bsdtar
     complete -F _comp_cmd_tar__posix -o dirnames star
 else
     complete -F _comp_cmd_tar tar
     complete -F _comp_cmd_tar__gnu gtar
-    complete -F _comp_cmd_tar__posix bsdtar
+    complete -F _comp_cmd_tar__bsdtar bsdtar
     complete -F _comp_cmd_tar__posix star
 fi
