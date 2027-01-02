@@ -234,3 +234,31 @@ class TestMakeSpecialTargets:
         empty `.WAIT' rule makes it a target block in `make -npq', so it must
         not leak into completion on `make .WA<TAB>'."""
         assert not completion
+
+
+@pytest.mark.bashcomp(cmd="make", require_cmd=True, cwd="make/test6")
+class TestMakeSecondaryAll:
+    """`.SECONDARY' without prerequisites makes GNU make mark every target as
+    an intermediate prerequisite, which must not hide all of them.
+
+    https://github.com/scop/bash-completion/issues/215
+    """
+
+    @pytest.mark.complete("make ")
+    def test_all_targets(self, completion):
+        assert completion == "all clean prog prog.c prog.o".split()
+
+    @pytest.mark.complete("make cl")
+    def test_prefix(self, completion):
+        assert completion == "ean"
+
+
+@pytest.mark.bashcomp(cmd="make", require_cmd=True, cwd="make/test7")
+class TestMakeSecondaryListed:
+    """Only the targets listed in `.SECONDARY' are intermediate.  They are
+    excluded unless they are phony.
+    """
+
+    @pytest.mark.complete("make ")
+    def test_all_targets(self, completion):
+        assert completion == "all objs prog".split()
